@@ -1,0 +1,38 @@
+services:
+  proxy:
+    image: nginx:stable-alpine
+    ports:                      # the only ports published to  PC
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    volumes:                    # Nginx sees the TLS keys only
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs/idp-tls.crt:/etc/nginx/certs/idp-tls.crt:ro
+      - ./certs/idp-tls.key:/etc/nginx/certs/idp-tls.key:ro
+      - ./certs/sp-tls.crt:/etc/nginx/certs/sp-tls.crt:ro
+      - ./certs/sp-tls.key:/etc/nginx/certs/sp-tls.key:ro
+    depends_on: [keycloak, sp]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: start-dev
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
+      KC_HOSTNAME: https://idp.example.com
+      KC_HTTP_ENABLED: "true"       # HTTP only inside the Docker network
+      KC_PROXY_HEADERS: xforwarded
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+
+  sp:
+    build: ./sp
+    environment:
+      SP_ENTITY_ID: ${SP_ENTITY_ID:-https://sp.example.com}
+      SP_TEST_CLOCK_OFFSET: ${SP_TEST_CLOCK_OFFSET:-}
+    volumes:                    # the SP sees its SAML key pair only
+      - ./certs/sp-saml.crt:/certs/sp-saml.crt:ro
+      - ./certs/sp-saml.key:/certs/sp-saml.key:ro
+      - ./metadata:/metadata:ro
+
+volumes:
+  keycloak-data:
